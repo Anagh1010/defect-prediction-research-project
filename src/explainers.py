@@ -1,15 +1,15 @@
 """
 Model-matched post-hoc explainers:
-  - GBDTs (XGBoost, LightGBM): TreeSHAP + LIME (+ Permutation Importance for DIR-SMOTE cross-check).
+  - GBDTs (XGBoost, LightGBM): TreeSHAP + LIME + global Permutation Importance.
     Integrated Gradients is EXPLICITLY EXCLUDED for tree models (no input gradients).
   - FT-Transformer: GradientSHAP + LIME + Integrated Gradients (zero-vector standardized
     baseline cross-checked against empirical background draws).
+  - ALL models: a `random` attribution control (random feature order per instance).
 """
 from typing import Dict, List, Optional
 import warnings
 import numpy as np
 import torch
-from joblib import Parallel, delayed
 from sklearn.inspection import permutation_importance
 
 from src.faithfulness import rank_correlation_matrix
@@ -36,37 +36,6 @@ def explain_treeshap(clf, X_eval: np.ndarray) -> np.ndarray:
     return _extract_pos_shap(vals)
 
 
-def _lime_single_instance(
-    x_row: np.ndarray,
-    predict_proba_fn,
-    X_train_bg: np.ndarray,
-    feature_names: List[str],
-    num_samples: int,
-    instance_seed: int,
-) -> np.ndarray:
-    from lime.lime_tabular import LimeTabularExplainer
-
-    explainer = LimeTabularExplainer(
-        training_data=X_train_bg,
-        feature_names=feature_names,
-        class_names=["clean", "positive"],
-        mode="classification",
-        discretize_continuous=False,
-        random_state=instance_seed,
-    )
-    n_features = len(feature_names)
-    exp = explainer.explain_instance(
-        x_row,
-        predict_proba_fn,
-        num_features=n_features,
-        num_samples=num_samples,
-    )
-    vec = np.zeros(n_features, dtype=float)
-    for feat_idx, weight in exp.local_exp.get(1, []):
-        vec[feat_idx] = weight
-    return vec
-
-
 def explain_lime(
     clf,
     X_train_bg: np.ndarray,
@@ -75,36 +44,71 @@ def explain_lime(
     num_samples: int = 500,
     seed: int = 42,
     n_jobs: int = 4,
+    kernel_width: Optional[float] = None,
+    ridge_alpha: float = 1.0,
+    max_rows_per_call: int = 200_000,
+    return_contributions: bool = True,
 ) -> np.ndarray:
     """
-    Parallelized LIME with a fixed per-instance seed (seed + i) across treatments
-    so sampling noise does not confound treatment comparisons.
-    """
-    # Subsample background stats if huge so LimeTabularExplainer init stays fast
-    if len(X_train_bg) > 2000:
-        rng = np.random.default_rng(seed)
-        bg_idx = rng.choice(len(X_train_bg), size=2000, replace=False)
-        X_bg = X_train_bg[bg_idx]
-    else:
-        X_bg = X_train_bg
+    Batched, instance-local LIME for continuous tabular features.
 
-    # For PyTorch FT-Transformer, run sequentially (GPU/MPS is not fork-safe) with fast batched predict_proba
-    effective_jobs = 1 if not clf.is_tree else max(1, min(n_jobs, 4))
-    if effective_jobs == 1:
-        rows = [
-            _lime_single_instance(
-                X_eval[i], clf.predict_proba, X_bg, feature_names, num_samples, seed + i
-            )
-            for i in range(len(X_eval))
-        ]
-    else:
-        rows = Parallel(n_jobs=effective_jobs, prefer="threads")(
-            delayed(_lime_single_instance)(
-                X_eval[i], clf.predict_proba, X_bg, feature_names, num_samples, seed + i
-            )
-            for i in range(len(X_eval))
-        )
-    return np.vstack(rows)
+    Fits the standard LIME weighted Ridge(alpha=1) local linear surrogate around each instance
+    with kernel_width = 0.75 * sqrt(d), stacking perturbations across instances into batched
+    predict calls (removes per-call GPU/MPS overhead for FT-Transformer).
+      - Samples AROUND THE INSTANCE (the lime library default samples around the training mean
+        when discretize_continuous=False, making explanations near-global and inflating stability).
+      - When `return_contributions=True` (default), converts each local slope beta_j into the
+        additive feature contribution beta_j * (x_ij - mu_j) / sigma_j so LIME is on the same
+        signed-contribution footing as TreeSHAP, GradientSHAP, and Integrated Gradients.
+    A fixed per-instance seed (seed + i) is used across treatments so sampling noise does not
+    confound treatment comparisons. `n_jobs` is kept for API compatibility and ignored.
+    """
+    X_eval = np.asarray(X_eval, dtype=float)
+    n_eval, n_features = X_eval.shape
+    if n_eval == 0:
+        return np.zeros((0, n_features))
+    X_bg = np.asarray(X_train_bg, dtype=float)
+    mean = X_bg.mean(axis=0)
+    scale = X_bg.std(axis=0)
+    scale[scale == 0] = 1.0
+    kw = float(kernel_width) if kernel_width else 0.75 * np.sqrt(n_features)
+    eye = ridge_alpha * np.eye(n_features)
+
+    chunk = max(1, int(max_rows_per_call) // max(1, num_samples))
+    out = np.zeros((n_eval, n_features), dtype=float)
+    for start in range(0, n_eval, chunk):
+        idxs = range(start, min(n_eval, start + chunk))
+        noises = []
+        for i in idxs:
+            z = np.random.default_rng(seed + i).standard_normal((num_samples, n_features))
+            z[0] = 0.0  # first row is the instance itself (as in LIME)
+            noises.append(z)
+        probes = np.vstack([X_eval[i] + z * scale for i, z in zip(idxs, noises)])
+        preds = np.asarray(clf.predict_pos_proba(probes), dtype=float)
+        for j, (i, z) in enumerate(zip(idxs, noises)):
+            y = preds[j * num_samples : (j + 1) * num_samples]
+            d = np.sqrt(np.sum(z * z, axis=1))
+            w = np.sqrt(np.exp(-(d ** 2) / kw ** 2))
+            w_sum = w.sum()
+            # Weighted ridge with unpenalised intercept (same as sklearn Ridge(sample_weight=w))
+            z_mean = (w[:, None] * z).sum(axis=0) / w_sum
+            y_mean = float((w * y).sum() / w_sum)
+            zc = z - z_mean
+            yc = y - y_mean
+            A = (zc * w[:, None]).T @ zc + eye
+            b = (zc * w[:, None]).T @ yc
+            beta = np.linalg.solve(A, b)
+            out[i] = beta * ((X_eval[i] - mean) / scale) if return_contributions else beta
+    return out
+
+
+def explain_random(X_eval: np.ndarray, seed: int = 42) -> np.ndarray:
+    """
+    Random-attribution CONTROL: i.i.d. Gaussian scores per instance (a random feature order).
+    Any explainer must beat this on deletion/insertion; otherwise the metric is not measuring
+    local faithfulness.
+    """
+    return np.random.default_rng(seed + 7_919).standard_normal(np.asarray(X_eval).shape)
 
 
 def _run_captum_with_cpu_fallback(captum_fn, module: torch.nn.Module, device: torch.device):
@@ -240,8 +244,9 @@ def run_model_matched_explainers(
     n_jobs: int = 4,
     seed: int = 42,
     include_perm_importance: bool = True,
+    include_random: bool = True,
 ) -> Dict[str, np.ndarray]:
-    """Dispatch strictly compatible explainers per model paradigm."""
+    """Dispatch strictly compatible explainers per model paradigm (+ random control)."""
     explanations: Dict[str, np.ndarray] = {}
     if clf.is_tree:
         explanations["treeshap"] = explain_treeshap(clf, X_eval)
@@ -282,6 +287,8 @@ def run_model_matched_explainers(
             bg_draws=ig_bg_draws,
             seed=seed,
         )
+    if include_random:
+        explanations["random"] = explain_random(X_eval, seed=seed)
     return explanations
 
 

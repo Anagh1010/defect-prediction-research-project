@@ -1,6 +1,7 @@
-# Balanced ~1-hour local M2 configuration (all 47 blocks, 3 models, 4 core regimes)
+# Balanced ~1-hour local M2 configuration (41 imbalanced blocks, 3 models, 4 core regimes, symmetric seeds)
 seeds: [42, 101, 202]
-deterministic_single_seed: true
+deterministic_single_seed: false
+max_train_pos_rate: 0.50
 
 datasets:
   apachejit:
@@ -34,6 +35,15 @@ imbalance_regimes:
 
 include_dir_smote: false
 
+tree_models:
+  n_estimators: 1000
+  max_depth: 6
+  learning_rate: 0.05
+  subsample: 0.8
+  colsample_bytree: 0.8
+  early_stopping_rounds: 50
+  n_jobs: 4
+
 ft_transformer:
   n_blocks: 3
   d_block: 32
@@ -42,10 +52,10 @@ ft_transformer:
   ffn_d_hidden_multiplier: 1.3333333333
   ffn_dropout: 0.1
   residual_dropout: 0.0
-  lr: 0.001
+  lr: 0.0015
   weight_decay: 0.0001
   batch_size: 512
-  max_epochs: 15
+  max_epochs: 18
   patience: 4
 
 xai_audit:
@@ -53,8 +63,11 @@ xai_audit:
   deletion_steps: 10
   background_samples: 50
   empirical_draws: 3
+  faithfulness_rank_by: "signed"
   perturbation_noise_std: 0.05
   perturbation_repeats: 2
+  lime_stability_max_samples: 25
+  lime_stability_repeats: 2
   ig_n_steps: 32
   ig_bg_draws: 10
   gradient_shap_samples: 50

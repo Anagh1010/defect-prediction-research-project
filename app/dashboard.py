@@ -15,12 +15,12 @@ import streamlit as st
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from src.stats_analysis import run_blocked_stats_per_model
+from src.stats_analysis import run_blocked_stats_per_model, compare_explainers_vs_random
 
 
 st.set_page_config(page_title="Resampling-XAI Faithfulness Audit", layout="wide")
 st.title("Resampling-Induced Explainability Distortion Audit")
-st.caption("Leakage-Controlled Faithfulness & Stability Evaluation Across Software Quality Models")
+st.caption("Leakage-Controlled, Scale-Normalized Faithfulness & Stability Evaluation Across Software Quality Models")
 
 res_dir = Path("results")
 csvs = sorted(p for p in res_dir.rglob("*.csv") if "tables" not in p.parts)
@@ -29,13 +29,25 @@ if not csvs:
     st.stop()
 
 rel_names = [str(p.relative_to(res_dir)) for p in csvs]
-selected_files = st.sidebar.multiselect(
-    "Result CSVs", rel_names, default=rel_names
-)
+
+# Default-select a single coherent run folder (never mix pilot_audit.csv with final/audit_*.csv)
+default_files = [n for n in rel_names if n.startswith("final/audit_")]
+if not default_files:
+    default_files = [n for n in rel_names if n.startswith("one_hour/audit_")]
+if not default_files:
+    default_files = [n for n in rel_names if n.startswith("dev/audit_")]
+if not default_files:
+    default_files = [n for n in rel_names if "pilot" not in n] or rel_names
+
+selected_files = st.sidebar.multiselect("Result CSVs", rel_names, default=default_files)
+if not selected_files:
+    st.info("Select at least one result CSV in the sidebar.")
+    st.stop()
+
 df = pd.concat([pd.read_csv(res_dir / name) for name in selected_files], ignore_index=True)
-if "faithfulness_gap_mean" not in df.columns:
+if "faithfulness_gap_mean" not in df.columns and {"ins_auc_mean", "del_auc_mean"}.issubset(df.columns):
     df["faithfulness_gap_mean"] = df["ins_auc_mean"] - df["del_auc_mean"]
-if "faithfulness_gap_empirical" not in df.columns:
+if "faithfulness_gap_empirical" not in df.columns and {"ins_auc_empirical", "del_auc_empirical"}.issubset(df.columns):
     df["faithfulness_gap_empirical"] = df["ins_auc_empirical"] - df["del_auc_empirical"]
 
 dataset_opt = st.sidebar.selectbox("Dataset", ["All"] + sorted(df["dataset"].unique().tolist()))
@@ -45,20 +57,28 @@ if dataset_opt != "All":
     sub_m = sub_m[sub_m["dataset"] == dataset_opt]
 
 exp_opt = st.sidebar.selectbox("Explainer", sorted(sub_m["explainer"].unique().tolist()))
-metric_opt = st.sidebar.selectbox(
-    "Audit Metric",
-    [
-        "del_auc_mean",
-        "ins_auc_mean",
-        "faithfulness_gap_mean",
-        "del_auc_empirical",
-        "ins_auc_empirical",
-        "faithfulness_gap_empirical",
-        "pr_auc",
-        "mcc",
-        "stability_rho",
-    ],
-)
+candidate_metrics = [
+    "norm_gap_empirical",
+    "norm_gap_mean",
+    "norm_del_auc_empirical",
+    "norm_ins_auc_empirical",
+    "norm_del_auc_mean",
+    "norm_ins_auc_mean",
+    "faithfulness_gap_empirical",
+    "faithfulness_gap_mean",
+    "del_auc_empirical",
+    "del_auc_mean",
+    "ins_auc_empirical",
+    "ins_auc_mean",
+    "mean_minority_prob",
+    "pr_auc",
+    "mcc_tuned",
+    "mcc",
+    "stability_rho",
+    "sanity_rand_rho",
+]
+available_metrics = [m for m in candidate_metrics if m in df.columns]
+metric_opt = st.sidebar.selectbox("Audit Metric", available_metrics)
 
 sub = sub_m[sub_m["explainer"] == exp_opt]
 
@@ -74,14 +94,16 @@ with c_left:
     fig, ax = plt.subplots(figsize=(6, 4))
     sns.boxplot(data=sub, x="regime", y=metric_opt, ax=ax)
     st.pyplot(fig)
+    plt.close(fig)
 
 with c_right:
-    st.subheader("PR-AUC vs. Deletion AUC Trade-Off")
+    st.subheader(f"PR-AUC vs. {metric_opt} Trade-Off")
     fig2, ax2 = plt.subplots(figsize=(6, 4))
-    sns.scatterplot(data=sub, x="pr_auc", y="del_auc_mean", hue="regime", s=70, ax=ax2)
+    sns.scatterplot(data=sub, x="pr_auc", y=metric_opt, hue="regime", s=70, ax=ax2)
     st.pyplot(fig2)
+    plt.close(fig2)
 
-st.subheader(f"Blocked Friedman + Holm-Wilcoxon + Cliff's Delta ({model_opt} / {exp_opt})")
+st.subheader(f"Blocked Friedman + Holm-Wilcoxon + Paired Rank-Biserial ({model_opt} / {exp_opt})")
 stats_res = run_blocked_stats_per_model(df if dataset_opt == "All" else sub_m, metric_opt, model_opt, exp_opt)
 if "error" in stats_res:
     st.info(stats_res["error"])
@@ -90,3 +112,9 @@ else:
         f"**Blocks (N):** {stats_res['n_blocks']} | **Friedman chi2:** {stats_res['friedman_stat']:.4f} | **p-value:** {stats_res['friedman_p']:.4e}"
     )
     st.dataframe(stats_res["pairwise"], use_container_width=True)
+
+if "random" in sub_m["explainer"].unique():
+    st.subheader("Explainers vs. Random Attribution Control")
+    vs_rand = compare_explainers_vs_random(sub_m, metrics=[metric_opt])
+    if not vs_rand.empty:
+        st.dataframe(vs_rand, use_container_width=True)

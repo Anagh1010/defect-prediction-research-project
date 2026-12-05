@@ -28,8 +28,27 @@ class DataBlock:
     metadata: Dict = field(default_factory=dict)
 
 
+# Columns that encode (or proxy) the target and must NEVER be used as features.
+#   - MLCQ metrics CSVs ship their own smell `label` and a dataset-origin `from_project` id.
+#   - Yatish JIRA ships RealBug/HeuBug labels and their counts (HeuBug = SZZ heuristic label).
+LEAKY_COLUMNS = {
+    "label", "labels", "target", "class", "y",
+    "from_project",
+    "is_smelly", "is_smelly_m", "smell", "severity", "severity_m",
+    "buggy", "is_buggy", "bug", "bugs",
+    "realbug", "realbugcount", "heubug", "heubugcount",
+}
+
+
+def is_leaky_column(col: str) -> bool:
+    """True for target/label-proxy columns (exact denylist or any column containing 'bug')."""
+    c = str(col).strip().lower()
+    return c in LEAKY_COLUMNS or "bug" in c
+
+
 def _numeric_features(df: pd.DataFrame, drop_cols: List[str]) -> Tuple[pd.DataFrame, List[str]]:
-    work = df.drop(columns=[c for c in drop_cols if c in df.columns], errors="ignore").copy()
+    to_drop = [c for c in df.columns if c in drop_cols or is_leaky_column(c)]
+    work = df.drop(columns=to_drop, errors="ignore").copy()
     for col in work.columns:
         if work[col].dtype == bool:
             work[col] = work[col].astype(int)
@@ -172,7 +191,8 @@ def load_jira_blocks(jira_dir: str, val_ratio: float = 0.15, seed: int = 42) -> 
             if label_col is None:
                 continue
 
-            drop_cols = [label_col, "File", "file", "RealBugCount", "HeuBugCount"]
+            # HeuBug/RealBug/*Count are additionally removed by is_leaky_column()
+            drop_cols = [label_col, "File", "file", "RealBugCount", "HeuBugCount", "HeuBug", "RealBug"]
             y_tr_full = (tr_df[label_col].astype(float) > 0).astype(int).to_numpy()
             y_test = (te_df[label_col].astype(float) > 0).astype(int).to_numpy()
             if y_tr_full.sum() < 5 or y_test.sum() < 5:
@@ -257,9 +277,11 @@ def load_mlcq_blocks(
     smells = smells or ["blob", "data class", "feature envy", "long method"]
     yielded = 0
 
+    missing_smells = []
     for smell in smells:
         metrics_file = _find_mlcq_metrics_file(m_dir, smell)
         if metrics_file is None:
+            missing_smells.append(smell)
             continue
 
         m_df = pd.read_csv(metrics_file)
@@ -274,6 +296,7 @@ def load_mlcq_blocks(
         drop_cols = [
             "sample_id", "smell", "is_smelly", "severity", "severity_m",
             "repository", "project", "type", "constructor", "line", "is_smelly_m",
+            "label", "from_project",
         ]
         X_all, feat_names = _numeric_features(merged, drop_cols)
         if len(feat_names) < 5:
@@ -312,8 +335,31 @@ def load_mlcq_blocks(
                 metadata={"smell": smell, "fold": fold_idx, "metrics_file": str(metrics_file)},
             )
 
+    if missing_smells:
+        print(f"[INFO] MLCQ smells skipped (no precomputed metrics CSV in {m_dir}): {', '.join(missing_smells)}")
     if yielded == 0:
         raise ValueError(f"No MLCQ blocks could be loaded from {samples_csv} + {metrics_dir}.")
+
+
+def filter_blocks_by_pos_rate(
+    blocks: List[DataBlock], max_train_pos_rate: Optional[float]
+) -> Tuple[List[DataBlock], List[Dict]]:
+    """
+    Drop blocks where the 'minority' (buggy/smelly) class is actually the training MAJORITY.
+    In those blocks SMOTE would oversample the CLEAN class and class weighting would DOWN-weight
+    bugs (scale_pos_weight < 1), so they do not test the imbalance hypothesis.
+    Returns (kept_blocks, excluded_info).
+    """
+    if max_train_pos_rate is None:
+        return list(blocks), []
+    kept, excluded = [], []
+    for b in blocks:
+        rate = float(np.mean(np.concatenate([b.y_train, b.y_val]))) if len(b.y_val) else float(np.mean(b.y_train))
+        if rate > max_train_pos_rate:
+            excluded.append({"block_id": b.block_id, "train_pos_rate": round(rate, 4)})
+        else:
+            kept.append(b)
+    return kept, excluded
 
 
 def generate_synthetic_blocks(n_blocks: int = 4, random_state: int = 42) -> List[DataBlock]:

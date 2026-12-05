@@ -30,7 +30,6 @@ from src.faithfulness import (
     dual_baseline_faithfulness,
     rank_correlation_matrix,
     perturbation_stability,
-    label_randomization_sanity_check,
 )
 
 
@@ -78,11 +77,13 @@ def main():
                 scale_pos_weight=fold.scale_pos_weight,
                 seed=seed,
                 ft_params=cfg.get("ft_transformer", {}) if model_name == "ft_transformer" else None,
+                tree_params=cfg.get("tree_models", {}) if model_name != "ft_transformer" else None,
             ).fit(fold.X_train, fold.y_train, X_val=fold.X_val, y_val=fold.y_val)
             t_fit = time.perf_counter() - t0
 
             y_prob = clf.predict_pos_proba(fold.X_test)
-            pm = evaluate_predictions(fold.y_test, y_prob)
+            y_val_prob = clf.predict_pos_proba(fold.X_val) if len(fold.X_val) > 0 else None
+            pm = evaluate_predictions(fold.y_test, y_prob, y_val=fold.y_val, y_val_prob=y_val_prob)
             X_eval = fold.X_test[min_idx]
 
             t0 = time.perf_counter()
@@ -99,6 +100,7 @@ def main():
                 gradient_shap_samples=xai_cfg["gradient_shap_samples"],
                 n_jobs=xai_cfg["n_jobs"],
                 seed=seed,
+                include_random=True,
             )
             t_exp = time.perf_counter() - t0
 
@@ -106,6 +108,14 @@ def main():
             agree_rho = rank_correlation_matrix(explanations[primary_key], explanations["lime"])
 
             t0 = time.perf_counter()
+            rand_clf, sanity_method = (None, "")
+            if xai_cfg["run_sanity_checks"]:
+                rand_clf, sanity_method = clf.make_sanity_model(fold.X_train, fold.y_train, seed=seed)
+
+            lime_stab_max = xai_cfg.get("lime_stability_max_samples", 25)
+            lime_stab_repeats = xai_cfg.get("lime_stability_repeats", 2)
+            rank_by = xai_cfg.get("faithfulness_rank_by", "signed")
+
             for exp_name, attr in explanations.items():
                 faith = dual_baseline_faithfulness(
                     predict_pos_proba=clf.predict_pos_proba,
@@ -115,6 +125,7 @@ def main():
                     steps=xai_cfg["deletion_steps"],
                     empirical_draws=xai_cfg["empirical_draws"],
                     seed=seed,
+                    rank_by=rank_by,
                 )
 
                 stab = np.nan
@@ -140,30 +151,30 @@ def main():
                     else:  # lime
                         exp_fn = lambda x_in: explain_lime(
                             clf, fold.X_train_real_scaled, x_in, block.feature_names,
-                            num_samples=xai_cfg["lime_num_samples"], seed=seed, n_jobs=xai_cfg["n_jobs"] if clf.is_tree else 1
+                            num_samples=xai_cfg["lime_num_samples"], seed=seed,
                         )
                         rand_fn = lambda m, x_in: explain_lime(
                             m, fold.X_train_real_scaled, x_in, block.feature_names,
-                            num_samples=xai_cfg["lime_num_samples"], seed=seed, n_jobs=xai_cfg["n_jobs"] if m.is_tree else 1
+                            num_samples=xai_cfg["lime_num_samples"], seed=seed,
                         )
 
+                    if exp_name == "lime":
+                        sub_n = min(len(X_eval), lime_stab_max)
+                        X_sub, attr_sub = X_eval[:sub_n], attr[:sub_n]
+                        n_rep = lime_stab_repeats
+                    else:
+                        X_sub, attr_sub = X_eval, attr
+                        n_rep = xai_cfg["perturbation_repeats"]
+
                     stab = perturbation_stability(
-                        exp_fn, X_eval, attr,
+                        exp_fn, X_sub, attr_sub,
                         noise_std=xai_cfg["perturbation_noise_std"],
-                        repeats=xai_cfg["perturbation_repeats"],
+                        repeats=n_rep,
                         seed=seed,
                     )
-                    if xai_cfg["run_sanity_checks"] and exp_name != "lime":
-                        sanity_rho = label_randomization_sanity_check(
-                            clf_factory=lambda: UnifiedClassifier(
-                                model_name, block.feature_names, fold.scale_pos_weight, seed,
-                                ft_params=cfg.get("ft_transformer", {}) if model_name == "ft_transformer" else None,
-                            ),
-                            X_train=fold.X_train, y_train=fold.y_train,
-                            X_val=fold.X_val, y_val=fold.y_val,
-                            X_eval=X_eval, base_attr=attr,
-                            explain_fn=rand_fn, seed=seed,
-                        )
+                    if rand_clf is not None:
+                        rand_attr = rand_fn(rand_clf, X_sub)
+                        sanity_rho = rank_correlation_matrix(attr_sub, rand_attr)
 
                 rows.append({
                     "dataset": block.dataset,
@@ -173,10 +184,12 @@ def main():
                     "seed": seed,
                     "explainer": exp_name,
                     "n_eval_minority": len(min_idx),
+                    "n_trees_used": clf.n_trees_used,
                     **pm,
                     **faith,
                     "stability_rho": stab,
                     "sanity_rand_rho": sanity_rho,
+                    "sanity_method": sanity_method if not np.isnan(sanity_rho) else "",
                     "cross_explainer_rho": agree_rho,
                 })
             t_audit = time.perf_counter() - t0
