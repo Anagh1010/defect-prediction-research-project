@@ -1,0 +1,2 @@
+# Exclude generated result tables/CSVs/figures from GitHub's language statistics
+results/** linguist-generated=true
