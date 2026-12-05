@@ -2,7 +2,7 @@
 # Add this single line to your ~/.zshrc:
 #   source "/Users/anaghbajpai/projects/btech-major-project/btp_commands.zsh"
 
-export BTP_DIR="/Users/anaghbajpai/projects/btech-major-project"
+export BTP_DIR="$HOME/projects/btech-major-project"
 
 # Run any experiment:
 #   run-btp <dev|one_hour|final> <apachejit|jira|mlcq> <xgboost|lightgbm|ft_transformer> [extra args, e.g. --fresh]
