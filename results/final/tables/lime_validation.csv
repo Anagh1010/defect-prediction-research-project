@@ -1,0 +1,7 @@
+check,value,notes
+custom_vs_official_lime_abs_spearman,0.7307692307692306,"25 instances, 2000 samples, sample_around_instance=True (raw slopes)"
+custom_vs_official_lime_signed_spearman,0.8096703296703295,"25 instances, 2000 samples, signed slope rank correlation"
+lime_noise_floor_2000_samples,0.7996153846153846,5 random seeds x 20 instances (pairwise Spearman)
+lime_500_vs_5000_rho,0.7307692307692308,25 instances vs 5000-sample reference
+lime_1000_vs_5000_rho,0.8013186813186813,25 instances vs 5000-sample reference
+lime_2000_vs_5000_rho,0.8674725274725273,25 instances vs 5000-sample reference

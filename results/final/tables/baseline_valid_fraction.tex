@@ -1,0 +1,18 @@
+\begin{tabular}{llrrrrrrrr}
+\toprule
+model & regime & n_runs & empirical_valid_n & empirical_valid_frac & mean_valid_n & mean_valid_frac & mean_minority_prob & baseline_prob_empirical & baseline_prob_mean \\
+\midrule
+ft_transformer & class_weight & 123 & 123 & 1.0000 & 100 & 0.8130 & 0.6584 & 0.3670 & 0.4393 \\
+ft_transformer & none & 123 & 112 & 0.9106 & 92 & 0.7480 & 0.3474 & 0.1667 & 0.1889 \\
+ft_transformer & smote & 123 & 122 & 0.9919 & 58 & 0.4715 & 0.5175 & 0.2552 & 0.5708 \\
+ft_transformer & smote_enn & 123 & 123 & 1.0000 & 75 & 0.6098 & 0.6078 & 0.3307 & 0.5243 \\
+lightgbm & class_weight & 123 & 123 & 1.0000 & 83 & 0.6748 & 0.4944 & 0.2299 & 0.3822 \\
+lightgbm & none & 123 & 121 & 0.9837 & 95 & 0.7724 & 0.3458 & 0.1562 & 0.2307 \\
+lightgbm & smote & 123 & 122 & 0.9919 & 7 & 0.0569 & 0.5190 & 0.2826 & 0.8286 \\
+lightgbm & smote_enn & 123 & 123 & 1.0000 & 7 & 0.0569 & 0.6314 & 0.3228 & 0.8665 \\
+xgboost & class_weight & 123 & 120 & 0.9756 & 90 & 0.7317 & 0.5292 & 0.2997 & 0.4065 \\
+xgboost & none & 123 & 109 & 0.8862 & 91 & 0.7398 & 0.3158 & 0.1550 & 0.1862 \\
+xgboost & smote & 123 & 123 & 1.0000 & 3 & 0.0244 & 0.4859 & 0.2634 & 0.8289 \\
+xgboost & smote_enn & 123 & 121 & 0.9837 & 6 & 0.0488 & 0.6276 & 0.3264 & 0.8684 \\
+\bottomrule
+\end{tabular}

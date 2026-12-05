@@ -1,0 +1,50 @@
+{
+  "timestamp": "2026-12-05T19:36:01",
+  "git_commit": "fbffbbb",
+  "config_path": "configs/final.yaml",
+  "dataset": "apachejit",
+  "model": "lightgbm",
+  "regimes": [
+    "none",
+    "class_weight",
+    "smote",
+    "smote_enn"
+  ],
+  "seeds": [
+    42,
+    101,
+    202
+  ],
+  "max_train_pos_rate": 0.5,
+  "excluded_blocks": [
+    {
+      "block_id": "apachejit_apache/hadoop-hdfs",
+      "train_pos_rate": 0.7384
+    },
+    {
+      "block_id": "apachejit_apache/hadoop-mapreduce",
+      "train_pos_rate": 0.553
+    },
+    {
+      "block_id": "apachejit_apache/hive",
+      "train_pos_rate": 0.6876
+    },
+    {
+      "block_id": "apachejit_apache/kafka",
+      "train_pos_rate": 0.5588
+    },
+    {
+      "block_id": "apachejit_apache/spark",
+      "train_pos_rate": 0.5054
+    },
+    {
+      "block_id": "apachejit_apache/zookeeper",
+      "train_pos_rate": 0.523
+    }
+  ],
+  "faithfulness_rank_by": "signed",
+  "n_blocks_requested": 8,
+  "total_rows": 384,
+  "elapsed_seconds": 215.81,
+  "output_csv": "results/final/audit_apachejit_lightgbm.csv"
+}

@@ -1,0 +1,25 @@
+{
+  "timestamp": "2026-12-05T19:32:22",
+  "git_commit": "fbffbbb",
+  "config_path": "configs/final.yaml",
+  "dataset": "mlcq",
+  "model": "xgboost",
+  "regimes": [
+    "none",
+    "class_weight",
+    "smote",
+    "smote_enn"
+  ],
+  "seeds": [
+    42,
+    101,
+    202
+  ],
+  "max_train_pos_rate": 0.5,
+  "excluded_blocks": [],
+  "faithfulness_rank_by": "signed",
+  "n_blocks_requested": 10,
+  "total_rows": 480,
+  "elapsed_seconds": 106.76,
+  "output_csv": "results/final/audit_mlcq_xgboost.csv"
+}
