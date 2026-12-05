@@ -354,8 +354,10 @@ def filter_blocks_by_pos_rate(
         return list(blocks), []
     kept, excluded = [], []
     for b in blocks:
-        # Check y_train directly so filtering matches the exact training fold & logged train_pos_rate
-        rate = float(np.mean(b.y_train))
+        # RULE USED FOR results/final: positive rate over train + validation rows combined.
+        # (Keep this unchanged so the code reproduces the reported 41-block set; note that
+        # apache/hbase has y_train rate 0.506 but train+val rate 0.496, hence it is included.)
+        rate = float(np.mean(np.concatenate([b.y_train, b.y_val]))) if len(b.y_val) else float(np.mean(b.y_train))
         if rate > max_train_pos_rate:
             excluded.append({"block_id": b.block_id, "train_pos_rate": round(rate, 4)})
         else:
