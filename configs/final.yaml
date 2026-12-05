@@ -1,0 +1,65 @@
+# Headline thesis/paper configuration (100 minority instances/block, 2000 LIME samples, ~1-2 hrs on M2)
+seeds: [42, 101, 202]
+deterministic_single_seed: true
+
+datasets:
+  apachejit:
+    raw_file: "datasets/apachejit/apachejit_total.csv"
+    split_strategy: "per_project_chronological"
+    train_ratio: 0.70
+    val_ratio: 0.15
+  jira:
+    raw_dir: "datasets/jira/awsm-research-Large-Defect-Prediction-Benchmark-be49bb5/JIRA-defect-dataset"
+    split_strategy: "release_chronological"
+    val_ratio: 0.15
+  mlcq:
+    samples_file: "datasets/mlcq/MLCQCodeSmellSamples.csv"
+    metrics_dir: "datasets/mlcq/metrics"
+    split_strategy: "group_stratified_kfold"
+    n_splits: 5
+    val_ratio: 0.15
+    smells: ["blob", "data class", "feature envy", "long method"]
+    tie_break_rule: "conservative_none"
+
+models:
+  - xgboost
+  - lightgbm
+  - ft_transformer
+
+imbalance_regimes:
+  - none
+  - class_weight
+  - smote
+  - smote_enn
+
+include_dir_smote: false
+
+ft_transformer:
+  n_blocks: 3
+  d_block: 32
+  attention_n_heads: 4
+  attention_dropout: 0.2
+  ffn_d_hidden_multiplier: 1.3333333333
+  ffn_dropout: 0.1
+  residual_dropout: 0.0
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 256
+  max_epochs: 30
+  patience: 5
+
+xai_audit:
+  max_minority_sample: 100
+  deletion_steps: 10
+  background_samples: 50
+  empirical_draws: 3
+  perturbation_noise_std: 0.05
+  perturbation_repeats: 3
+  ig_n_steps: 32
+  ig_bg_draws: 10
+  gradient_shap_samples: 50
+  lime_num_samples: 2000
+  n_jobs: 4
+  run_sanity_checks: true
+
+output_dir: "results/final"

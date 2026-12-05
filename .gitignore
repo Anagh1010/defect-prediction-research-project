@@ -1,0 +1,12 @@
+.DS_Store
+BTech Major Project Proposal - Resampling XAI Faithfulness Audit copy.pdf
+BTech Major Project Proposal - Resampling XAI Faithfulness Audit.pdf
+DTU BTech Major Project Topics.pdf
+DTU Software Engineering Project Topics.pdf
+datasets/
+.venv/
+results/
+__pycache__/
+*.pyc
+.pytest_cache/
+

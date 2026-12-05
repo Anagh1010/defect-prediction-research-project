@@ -1,0 +1,62 @@
+# Command Execution Log — Resampling-XAI Faithfulness Audit
+# Chronological record of all commands executed in this project.
+
+## 1. Workspace & Hardware Inspection
+ls -la
+find . -maxdepth 3 -not -path '*/.git/*' -not -name '.DS_Store'
+sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+ls -la && .venv/bin/python --version && .venv/bin/pip list
+
+## 2. Dataset Inspection & Auditing (ApacheJIT, Yatish JIRA, MLCQ)
+ls -la datasets/jira/awsm-research-Large-Defect-Prediction-Benchmark-be49bb5 && find datasets/jira -maxdepth 4 -iname '*jira*'
+python3 -c "<audit apachejit_total.csv, JIRA-defect-dataset/*.csv, and MLCQCodeSmellSamples.csv>"
+
+## 3. Environment & Dependency Setup
+.venv/bin/pip install -r requirements.txt
+brew install libomp
+
+## 4. MLCQ Precomputed Code Metrics Fetch & Inspection
+.venv/bin/python scripts/fetch_mlcq_metrics.py
+find datasets/mlcq/metrics -name '*metrics*' -o -name '*data_class*' -o -name '*blob*' -o -name '*long*' | sort
+.venv/bin/python -c "<inspect metrics_dataset.csv shapes and columns>"
+.venv/bin/python -c "<check MLCQ-GodClass-CodeRepresentation data files via GitHub API>"
+
+## 5. Verification & Debugging (Pytest & OpenMP checks)
+.venv/bin/python -c "import lightgbm as lgb; import numpy as np; m = lgb.LGBMClassifier(n_estimators=10, n_jobs=1, verbose=-1); m.fit(np.random.randn(50, 4), np.random.randint(0, 2, 50)); print('LGB OK')"
+.venv/bin/python -c "import torch; import xgboost; import lightgbm as lgb; import numpy as np; m = lgb.LGBMClassifier(n_estimators=10, n_jobs=1, verbose=-1); m.fit(np.random.randn(50, 4), np.random.randint(0, 2, 50)); print('ALL OK')"
+.venv/bin/python -X faulthandler -c "<reproduce dir_smote on synthetic block>"
+OMP_NUM_THREADS=1 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python -m pytest -v tests/test_pipeline.py
+
+## 6. Timed 1-Project ApacheJIT Pilot
+OMP_NUM_THREADS=1 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python -u run_pilot.py --config configs/dev.yaml
+
+## 7. Statistical Validation, Figures & Dashboard Verification
+OMP_NUM_THREADS=1 .venv/bin/python run_stats.py --input-glob "pilot_audit.csv"
+.venv/bin/python -m py_compile app/dashboard.py
+ls -la results/ results/tables/ results/figures/
+
+## 8. Post-Pilot Fixes Verification (PR-AUC Early Stopping + Faithfulness Gap)
+OMP_NUM_THREADS=1 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python -m pytest -v tests/test_pipeline.py
+OMP_NUM_THREADS=1 .venv/bin/python -c "<verify LightGBM class_weight on apache/camel>"
+
+## 9. Separated Results & Metadata Verification
+.venv/bin/python -m py_compile run_experiment.py app/dashboard.py
+
+## 10. Results Analysis Notebook Validation
+.venv/bin/python -c "import json; nb = json.load(open('notebooks/analyze_results.ipynb')); print('Valid notebook, cells:', len(nb['cells']))"
+
+## 11. One-Hour Config & Sanity Reuse Smoke Test
+OMP_NUM_THREADS=1 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python run_experiment.py --config configs/one_hour.yaml --smoke-test && rm -rf results/one_hour
+
+## 12. Clean-Warning Verification
+OMP_NUM_THREADS=1 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python -m pytest -v tests/test_pipeline.py
+
+## 13. LIME (1000 vs 5000) & Captum Convergence Diagnostic on apache/camel
+OMP_NUM_THREADS=1 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python -c "<run LIME 500/1000/2000/5000 + Captum IG/GradientSHAP convergence diagnostic on apache/camel>"
+
+## 14. JIRA FT-Transformer MPS Memory Batching Profile & Verification
+OMP_NUM_THREADS=1 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python -c "<profile JIRA FT-Transformer internal_batch_size=256>"
+OMP_NUM_THREADS=1 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python -m pytest -v tests/test_pipeline.py
+
+## 15. Mid-Run Validation Audit of Completed Final Results (7/9 CSVs)
+OMP_NUM_THREADS=1 .venv/bin/python -c "<validate minority counts, FT quality, sanity checks, and blocked Friedman stats on results/final/audit_*.csv>"
