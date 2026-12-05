@@ -354,7 +354,8 @@ def filter_blocks_by_pos_rate(
         return list(blocks), []
     kept, excluded = [], []
     for b in blocks:
-        rate = float(np.mean(np.concatenate([b.y_train, b.y_val]))) if len(b.y_val) else float(np.mean(b.y_train))
+        # Check y_train directly so filtering matches the exact training fold & logged train_pos_rate
+        rate = float(np.mean(b.y_train))
         if rate > max_train_pos_rate:
             excluded.append({"block_id": b.block_id, "train_pos_rate": round(rate, 4)})
         else:
