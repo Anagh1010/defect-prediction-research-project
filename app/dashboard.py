@@ -50,13 +50,13 @@ if "faithfulness_gap_mean" not in df.columns and {"ins_auc_mean", "del_auc_mean"
 if "faithfulness_gap_empirical" not in df.columns and {"ins_auc_empirical", "del_auc_empirical"}.issubset(df.columns):
     df["faithfulness_gap_empirical"] = df["ins_auc_empirical"] - df["del_auc_empirical"]
 
-dataset_opt = st.sidebar.selectbox("Dataset", ["All"] + sorted(df["dataset"].unique().tolist()))
-model_opt = st.sidebar.selectbox("Model", sorted(df["model"].unique().tolist()))
-sub_m = df[df["model"] == model_opt]
+dataset_opt = st.sidebar.selectbox("Dataset", ["All"] + sorted(df["dataset"].dropna().unique().tolist()))
+model_opt = st.sidebar.selectbox("Model", sorted(df["model"].dropna().unique().tolist()))
+sub_m: pd.DataFrame = df.loc[df["model"] == model_opt].copy()
 if dataset_opt != "All":
-    sub_m = sub_m[sub_m["dataset"] == dataset_opt]
+    sub_m = sub_m.loc[sub_m["dataset"] == dataset_opt].copy()
 
-exp_opt = st.sidebar.selectbox("Explainer", sorted(sub_m["explainer"].unique().tolist()))
+exp_opt = st.sidebar.selectbox("Explainer", sorted(sub_m["explainer"].dropna().unique().tolist()))
 candidate_metrics = [
     "norm_gap_empirical",
     "norm_gap_mean",
@@ -80,13 +80,13 @@ candidate_metrics = [
 available_metrics = [m for m in candidate_metrics if m in df.columns]
 metric_opt = st.sidebar.selectbox("Audit Metric", available_metrics)
 
-sub = sub_m[sub_m["explainer"] == exp_opt]
+sub: pd.DataFrame = sub_m.loc[sub_m["explainer"] == exp_opt].copy()
 
 col1, col2, col3, col4 = st.columns(4)
-col1.metric("Blocks", sub["block_id"].nunique())
-col2.metric("Rows", len(sub))
-col3.metric("Mean PR-AUC", f"{sub['pr_auc'].mean():.4f}")
-col4.metric(f"Mean {metric_opt}", f"{sub[metric_opt].mean():.4f}")
+col1.metric("Blocks", int(sub["block_id"].nunique()))
+col2.metric("Rows", int(len(sub)))
+col3.metric("Mean PR-AUC", f"{float(sub['pr_auc'].mean()):.4f}")
+col4.metric(f"Mean {metric_opt}", f"{float(sub[metric_opt].mean()):.4f}")
 
 c_left, c_right = st.columns(2)
 with c_left:
@@ -113,7 +113,7 @@ else:
     )
     st.dataframe(stats_res["pairwise"], use_container_width=True)
 
-if "random" in sub_m["explainer"].unique():
+if "random" in sub_m["explainer"].dropna().unique().tolist():
     st.subheader("Explainers vs. Random Attribution Control")
     vs_rand = compare_explainers_vs_random(sub_m, metrics=[metric_opt])
     if not vs_rand.empty:

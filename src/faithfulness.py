@@ -8,7 +8,7 @@ RQ2 (Headline) & RQ3 (Supporting) XAI Audit Metrics:
   - Input-Perturbation Stability (Spearman's rho)
   - Cross-Explainer Rank Agreement (Spearman's rho)
 """
-from typing import Callable, Dict
+from typing import Any, Callable, Dict
 import numpy as np
 from scipy.stats import spearmanr
 
@@ -19,9 +19,8 @@ MIN_NORM_DENOM = 0.02
 
 def _trapezoid_auc(curve: np.ndarray) -> float:
     x = np.linspace(0.0, 1.0, len(curve))
-    if hasattr(np, "trapezoid"):
-        return float(np.trapezoid(curve, x))
-    return float(np.trapz(curve, x))
+    trapz_fn = getattr(np, "trapezoid", None) or getattr(np, "trapz")
+    return float(trapz_fn(curve, x))
 
 
 def feature_order(attributions: np.ndarray, rank_by: str = "signed") -> np.ndarray:
@@ -47,7 +46,7 @@ def deletion_insertion_curves(
     steps: int = 10,
     seed: int = 42,
     rank_by: str = "signed",
-) -> Dict[str, np.ndarray]:
+) -> Dict[str, Any]:
     """
     Vectorized deletion & insertion curves (mean over instances) under either:
       - 'mean': replace masked features with real training feature mean
@@ -94,7 +93,7 @@ def deletion_insertion_curves(
     }
 
 
-def _curve_metrics(curves: Dict[str, np.ndarray]) -> Dict[str, float]:
+def _curve_metrics(curves: Dict[str, Any]) -> Dict[str, float]:
     del_auc = _trapezoid_auc(curves["del_curve"])
     ins_auc = _trapezoid_auc(curves["ins_curve"])
     p_x, p_b = curves["p_x"], curves["p_base"]
@@ -203,9 +202,10 @@ def rank_correlation_matrix(attr_a: np.ndarray, attr_b: np.ndarray, use_abs: boo
         b = np.abs(attr_b[i]) if use_abs else np.asarray(attr_b[i])
         if np.all(a == a[0]) or np.all(b == b[0]):
             continue
-        r, _ = spearmanr(a, b)
+        res = spearmanr(a, b)
+        r = float(np.asarray(res[0]).item())
         if not np.isnan(r):
-            rhos.append(float(r))
+            rhos.append(r)
     return float(np.mean(rhos)) if rhos else np.nan
 
 
@@ -229,14 +229,14 @@ def perturbation_stability(
 
 
 def label_randomization_sanity_check(
-    clf_factory: Callable[[], object],
+    clf_factory: Callable[[], Any],
     X_train: np.ndarray,
     y_train: np.ndarray,
     X_val: np.ndarray,
     y_val: np.ndarray,
     X_eval: np.ndarray,
     base_attr: np.ndarray,
-    explain_fn: Callable[[object, np.ndarray], np.ndarray],
+    explain_fn: Callable[[Any, np.ndarray], np.ndarray],
     seed: int = 42,
 ) -> float:
     """
