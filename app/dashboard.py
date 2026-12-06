@@ -3,6 +3,7 @@ Interactive Faithfulness Visualization Dashboard (Phase 4 Deliverable).
 Run with:
   streamlit run app/dashboard.py
 """
+
 import sys
 from pathlib import Path
 
@@ -16,7 +17,6 @@ import seaborn as sns
 import streamlit as st
 
 from src.stats_analysis import compare_explainers_vs_random, run_blocked_stats_per_model
-
 
 st.set_page_config(page_title="Resampling-XAI Faithfulness Audit", layout="wide")
 st.title("Resampling-Induced Explainability Distortion Audit")
