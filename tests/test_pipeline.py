@@ -117,9 +117,8 @@ def test_tree_blocks_ig_and_vectorized_matches_naive():
         del_curve.append(np.mean(d_ps))
         ins_curve.append(np.mean(i_ps))
     x_grid = np.linspace(0.0, 1.0, len(step_counts))
-    trapz = getattr(np, "trapezoid", None) or getattr(np, "trapz")
-    assert np.isclose(del_v, float(trapz(del_curve, x_grid)), atol=1e-6)
-    assert np.isclose(ins_v, float(trapz(ins_curve, x_grid)), atol=1e-6)
+    assert np.isclose(del_v, float(np.trapezoid(del_curve, x_grid)), atol=1e-6)
+    assert np.isclose(ins_v, float(np.trapezoid(ins_curve, x_grid)), atol=1e-6)
 
     faith = dual_baseline_faithfulness(
         clf.predict_pos_proba, X_eval, attr, fold.X_train_real_scaled, steps=5, empirical_draws=2, seed=42

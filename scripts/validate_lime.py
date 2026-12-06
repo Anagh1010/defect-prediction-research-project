@@ -6,7 +6,6 @@ on a real benchmark block (apache/camel, XGBoost class_weight).
 
 Exports results/final/tables/lime_validation.csv for the thesis appendix.
 """
-import os
 import sys
 from pathlib import Path
 
@@ -20,10 +19,10 @@ import yaml
 from lime.lime_tabular import LimeTabularExplainer
 
 from src.data_loader import load_apachejit_blocks
-from src.preprocessing import prepare_fold, select_minority_sample_indices
-from src.models import UnifiedClassifier
-from src.explainers import explain_lime, measure_lime_noise_floor, lime_sensitivity_check
+from src.explainers import explain_lime, lime_sensitivity_check, measure_lime_noise_floor
 from src.faithfulness import rank_correlation_matrix
+from src.models import UnifiedClassifier
+from src.preprocessing import prepare_fold, select_minority_sample_indices
 
 
 def run_official_lime(clf, X_bg, X_eval, feature_names, num_samples=2000, seed=42):

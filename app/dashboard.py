@@ -10,12 +10,12 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import pandas as pd
-import streamlit as st
 import matplotlib.pyplot as plt
+import pandas as pd
 import seaborn as sns
+import streamlit as st
 
-from src.stats_analysis import run_blocked_stats_per_model, compare_explainers_vs_random
+from src.stats_analysis import compare_explainers_vs_random, run_blocked_stats_per_model
 
 
 st.set_page_config(page_title="Resampling-XAI Faithfulness Audit", layout="wide")
@@ -52,11 +52,16 @@ if "faithfulness_gap_empirical" not in df.columns and {"ins_auc_empirical", "del
 
 dataset_opt = st.sidebar.selectbox("Dataset", ["All"] + sorted(df["dataset"].dropna().unique().tolist()))
 model_opt = st.sidebar.selectbox("Model", sorted(df["model"].dropna().unique().tolist()))
+if model_opt is None:
+    st.stop()
+
 sub_m: pd.DataFrame = df.loc[df["model"] == model_opt].copy()
 if dataset_opt != "All":
     sub_m = sub_m.loc[sub_m["dataset"] == dataset_opt].copy()
 
 exp_opt = st.sidebar.selectbox("Explainer", sorted(sub_m["explainer"].dropna().unique().tolist()))
+if exp_opt is None:
+    st.stop()
 candidate_metrics = [
     "norm_gap_empirical",
     "norm_gap_mean",
@@ -79,14 +84,19 @@ candidate_metrics = [
 ]
 available_metrics = [m for m in candidate_metrics if m in df.columns]
 metric_opt = st.sidebar.selectbox("Audit Metric", available_metrics)
+if metric_opt is None:
+    st.stop()
 
 sub: pd.DataFrame = sub_m.loc[sub_m["explainer"] == exp_opt].copy()
+n_blocks = int(pd.Series(sub["block_id"]).nunique())
+mean_pr_auc = float(pd.Series(sub["pr_auc"]).mean())
+mean_metric = float(pd.Series(sub[metric_opt]).mean())
 
 col1, col2, col3, col4 = st.columns(4)
-col1.metric("Blocks", int(sub["block_id"].nunique()))
-col2.metric("Rows", int(len(sub)))
-col3.metric("Mean PR-AUC", f"{float(sub['pr_auc'].mean()):.4f}")
-col4.metric(f"Mean {metric_opt}", f"{float(sub[metric_opt].mean()):.4f}")
+col1.metric("Blocks", n_blocks)
+col2.metric("Rows", len(sub))
+col3.metric("Mean PR-AUC", f"{mean_pr_auc:.4f}")
+col4.metric(f"Mean {metric_opt}", f"{mean_metric:.4f}")
 
 c_left, c_right = st.columns(2)
 with c_left:

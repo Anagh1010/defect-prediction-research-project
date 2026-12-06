@@ -8,7 +8,9 @@ RQ2 (Headline) & RQ3 (Supporting) XAI Audit Metrics:
   - Input-Perturbation Stability (Spearman's rho)
   - Cross-Explainer Rank Agreement (Spearman's rho)
 """
-from typing import Any, Callable, Dict
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
 from scipy.stats import spearmanr
 
@@ -19,8 +21,7 @@ MIN_NORM_DENOM = 0.02
 
 def _trapezoid_auc(curve: np.ndarray) -> float:
     x = np.linspace(0.0, 1.0, len(curve))
-    trapz_fn = getattr(np, "trapezoid", None) or getattr(np, "trapz")
-    return float(trapz_fn(curve, x))
+    return float(np.trapezoid(curve, x))
 
 
 def feature_order(attributions: np.ndarray, rank_by: str = "signed") -> np.ndarray:
@@ -46,7 +47,7 @@ def deletion_insertion_curves(
     steps: int = 10,
     seed: int = 42,
     rank_by: str = "signed",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Vectorized deletion & insertion curves (mean over instances) under either:
       - 'mean': replace masked features with real training feature mean
@@ -93,7 +94,7 @@ def deletion_insertion_curves(
     }
 
 
-def _curve_metrics(curves: Dict[str, Any]) -> Dict[str, float]:
+def _curve_metrics(curves: dict[str, Any]) -> dict[str, float]:
     del_auc = _trapezoid_auc(curves["del_curve"])
     ins_auc = _trapezoid_auc(curves["ins_curve"])
     p_x, p_b = curves["p_x"], curves["p_base"]
@@ -145,7 +146,7 @@ def dual_baseline_faithfulness(
     empirical_draws: int = 3,
     seed: int = 42,
     rank_by: str = "signed",
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Evaluate faithfulness strictly against real training background X_background
     (never resampled synthetic rows) using both mean and averaged empirical draws.
