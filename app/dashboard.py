@@ -121,10 +121,10 @@ else:
     st.write(
         f"**Blocks (N):** {stats_res['n_blocks']} | **Friedman chi2:** {stats_res['friedman_stat']:.4f} | **p-value:** {stats_res['friedman_p']:.4e}"
     )
-    st.dataframe(stats_res["pairwise"], use_container_width=True)
+    st.dataframe(stats_res["pairwise"], width="stretch")
 
 if "random" in sub_m["explainer"].dropna().unique().tolist():
     st.subheader("Explainers vs. Random Attribution Control")
     vs_rand = compare_explainers_vs_random(sub_m, metrics=[metric_opt])
     if not vs_rand.empty:
-        st.dataframe(vs_rand, use_container_width=True)
+        st.dataframe(vs_rand, width="stretch")
