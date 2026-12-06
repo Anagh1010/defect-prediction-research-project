@@ -117,7 +117,7 @@ def test_tree_blocks_ig_and_vectorized_matches_naive():
         del_curve.append(np.mean(d_ps))
         ins_curve.append(np.mean(i_ps))
     x_grid = np.linspace(0.0, 1.0, len(step_counts))
-    trapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+    trapz = getattr(np, "trapezoid", None) or getattr(np, "trapz")
     assert np.isclose(del_v, float(trapz(del_curve, x_grid)), atol=1e-6)
     assert np.isclose(ins_v, float(trapz(ins_curve, x_grid)), atol=1e-6)
 
